@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+* feat(routes): implement the `Routes` interface, routing each Node Pod CIDR through a VPC Subnet ([docs](docs/routes.md))
+
 ## 0.34.4
 
 * feat(client): reload a rotated API credentials file with egoscale's reloadable credentials, which also picks up Kubernetes Secret updates
