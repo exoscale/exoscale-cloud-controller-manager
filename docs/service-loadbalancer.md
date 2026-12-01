@@ -259,10 +259,30 @@ possible to set the value of the *Service* `spec.externalTrafficPolicy` to
 `Local`, which preserves the client source IP and avoids a second hop, but
 risks potentially imbalanced traffic spreading. In this configuration, the
 Exoscale CCM will configure managed NLB services to use the *Service*
-`spec.healthCheckNodePort` value for the NLB service healthcheck port, which
-will result in having the ingress traffic forwarded only to *Nodes* running
-the target *Pods*. With `spec.externalTrafficPolicy=Cluster` (the default),
-the CCM uses `spec.ports[].nodePort`.
+`spec.healthCheckNodePort` value for the NLB service healthcheck port. With
+`spec.externalTrafficPolicy=Cluster` (the default), the CCM uses
+`spec.ports[].nodePort`.
+
+With `externalTrafficPolicy: Local`, also switch the health check to `http`
+mode, so that the traffic is forwarded only to *Nodes* running the target
+*Pods*:
+
+```yaml
+metadata:
+  annotations:
+    service.beta.kubernetes.io/exoscale-loadbalancer-service-healthcheck-mode: "http"
+    service.beta.kubernetes.io/exoscale-loadbalancer-service-healthcheck-uri: "/healthz"
+spec:
+  externalTrafficPolicy: Local
+```
+
+On *Nodes* without a target *Pod*, the `healthCheckNodePort` answers with an
+HTTP 503 but still accepts TCP connections: with the default `tcp` mode, these
+*Nodes* are considered healthy and the traffic they receive is dropped.
+
+> Note: for a `dualstack` *Service*, the health check mode and URI also apply to
+> the IPv6 NLB services, so the URI must return a 2xx status on their health
+> check port too (see `exoscale-loadbalancer-ipv6-healthcheck-port`).
 
 
 ### Configuring a UDP service
@@ -340,8 +360,8 @@ spec:
   Kubernetes may delete the respective second port.  
   Use `kubectl apply --server-side` to avoid or fix this issue.
 * If `externalTrafficPolicy: Local` is used, the CCM will automatically assign
-  `spec.healthCheckNodePort` (which checks wether a given node is online and holds endpoint for the service),
-  so the explicit annotation for the health check port and the sidecar is unnecessary.  
+  `spec.healthCheckNodePort` (which in `http` mode checks whether a given node is online and holds an endpoint
+  for the service), so the explicit annotation for the health check port and the sidecar is unnecessary.  
   For externalTrafficPolicy: Cluster, ensure the annotation
   `service.beta.kubernetes.io/exoscale-loadbalancer-service-healthcheck-port` matches the TCP `nodePort`.
 
@@ -458,11 +478,23 @@ A standalone example is also available in
   accept ingress traffic in this range, otherwise the Exoscale Network Load
   Balancers won't be able to forward traffic to your *Pods*.
 
+* Instead of the whole range, you can open only the ports used by the NLB. To
+  keep them stable, set `nodePort` and (with `externalTrafficPolicy: Local`)
+  `healthCheckNodePort` explicitly in the *Service* manifest:
+  * the `nodePort` of each *Service* port, from the addresses of your clients
+    (`0.0.0.0/0` for a public *Service*): the NLB preserves the client source
+    IP, so Security Groups can't tell NLB traffic from direct traffic to the
+    *Nodes*;
+  * the health check port, from the `public-nlb-healthcheck-sources` [public
+    Security Group][exo-public-sg] (IPv4 NLB), e.g.:
+    `exo compute security-group rule add <security group> --public-security-group public-nlb-healthcheck-sources --port 32037`
+
 
 [custom-templates]: https://community.exoscale.com/documentation/compute/custom-templates/#create-a-custom-template
 [exo-nlb-svc]: https://community.exoscale.com/documentation/compute/network-load-balancer/#network-load-balancer-services
 [exo-nlb]: https://community.exoscale.com/documentation/compute/network-load-balancer/
 [exo-tf-provider]: https://registry.terraform.io/providers/exoscale/exoscale/latest/docs
+[exo-public-sg]: https://community.exoscale.com/product/networking/security-group/how-to/organizing-security-groups/#public-security-groups
 [exo-sg]: https://community.exoscale.com/documentation/compute/security-groups/
 [external-dns]: https://github.com/kubernetes-sigs/external-dns
 [ingress-nginx]: https://kubernetes.github.io/ingress-nginx/
