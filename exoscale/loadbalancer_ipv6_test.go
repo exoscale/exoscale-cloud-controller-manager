@@ -428,6 +428,27 @@ func Test_buildIPv6LoadBalancerFromAnnotations(t *testing.T) {
 	})
 }
 
+func Test_buildIPv6LoadBalancerFromAnnotations_localPolicy(t *testing.T) {
+	service := dualStackTestService("901a4773-b836-409d-9364-b855b7b38c22", nil)
+	service.Spec.ExternalTrafficPolicy = v1.ServiceExternalTrafficPolicyTypeLocal
+	service.Spec.HealthCheckNodePort = 32037
+
+	lb, err := buildLoadBalancerFromAnnotations(service)
+	require.NoError(t, err)
+
+	lbIPv6, err := buildIPv6LoadBalancerFromAnnotations(service)
+	require.NoError(t, err)
+
+	for i, targetPort := range []int64{8080, 8443} {
+		require.Equal(t, v3.LoadBalancerServiceHealthcheckModeHTTP, lb.Services[i].Healthcheck.Mode)
+		require.Equal(t, int64(32037), lb.Services[i].Healthcheck.Port)
+
+		require.Equal(t, v3.LoadBalancerServiceHealthcheckModeTCP, lbIPv6.Services[i].Healthcheck.Mode)
+		require.Equal(t, targetPort, lbIPv6.Services[i].Healthcheck.Port)
+		require.Empty(t, lbIPv6.Services[i].Healthcheck.URI)
+	}
+}
+
 func Test_checkAddressFamily(t *testing.T) {
 	require.NoError(t, checkAddressFamily(&v3.LoadBalancer{}, v3.LoadBalancerAddressfamilyInet4))
 	require.NoError(t, checkAddressFamily(

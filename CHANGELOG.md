@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-* docs(loadbalancer): document the HTTP health check needed with `externalTrafficPolicy: Local`, and the minimal Security Group rules
+* feat(loadbalancer)!: default to an `http` health check for Services with `externalTrafficPolicy: Local`. This also updates the NLB of existing Services: Nodes without a target Pod are reported as failing and don't receive traffic anymore. Set the `service-healthcheck-mode: "tcp"` annotation to opt out
+* docs(loadbalancer): document the health check used with `externalTrafficPolicy: Local`, and the minimal Security Group rules
 
 ## 0.34.4
 

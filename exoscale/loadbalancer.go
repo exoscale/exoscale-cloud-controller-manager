@@ -56,6 +56,9 @@ var (
 	defaultNLBServiceStrategy            v3.LoadBalancerServiceStrategy        = v3.LoadBalancerServiceStrategyRoundRobin
 )
 
+// Path on which kube-proxy serves the healthCheckNodePort status.
+const defaultNLBServiceHealthcheckLocalURI = "/healthz"
+
 var errLoadBalancerNotFound = errors.New("load balancer not found")
 var errLoadBalancerIDAnnotationNotFound = errors.New("load balancer ID annotation not found")
 var errIPv6LoadBalancerIDAnnotationNotFound = errors.New("IPv6 load balancer ID annotation not found")
@@ -1055,6 +1058,23 @@ func getAnnotation(service *v1.Service, annotation, defaultValue string) string 
 	return ""
 }
 
+func hasAnnotation(service *v1.Service, annotation string) bool {
+	_, ok := service.Annotations[annotation]
+
+	return ok
+}
+
+func healthCheckModeFromAnnotations(service *v1.Service) (v3.LoadBalancerServiceHealthcheckMode, string) {
+	mode := getAnnotation(
+		service,
+		annotationLoadBalancerServiceHealthCheckMode,
+		string(defaultNLBServiceHealthcheckMode),
+	)
+
+	return v3.LoadBalancerServiceHealthcheckMode(mode),
+		getAnnotation(service, annotationLoadBalancerServiceHealthCheckURI, "")
+}
+
 func buildLoadBalancerFromAnnotations(service *v1.Service) (*v3.LoadBalancer, error) {
 	lb := v3.LoadBalancer{
 		ID:          v3.UUID(getAnnotation(service, annotationLoadBalancerID, "")),
@@ -1094,6 +1114,8 @@ func buildLoadBalancerFromAnnotations(service *v1.Service) (*v3.LoadBalancer, er
 	for _, servicePort := range service.Spec.Ports {
 		var hcPort uint16
 
+		hcMode, hcURI := healthCheckModeFromAnnotations(service)
+
 		// If the user specifies a healthcheck port in the Service manifest annotations, we use that
 		// that is important for UDP services, as there the user must specify a TCP nodeport for healthchecks
 		hcPortAnnotation := getAnnotation(service, annotationLoadBalancerServiceHealthCheckPort, "")
@@ -1119,6 +1141,14 @@ func buildLoadBalancerFromAnnotations(service *v1.Service) (*v3.LoadBalancer, er
 					service.Spec.HealthCheckNodePort,
 					servicePort.NodePort)
 				hcPort = uint16(service.Spec.HealthCheckNodePort)
+
+				// Nodes without a local endpoint still accept TCP connections on this port,
+				// only the HTTP status tells them apart.
+				if !hasAnnotation(service, annotationLoadBalancerServiceHealthCheckMode) &&
+					!hasAnnotation(service, annotationLoadBalancerServiceHealthCheckURI) {
+					hcMode = v3.LoadBalancerServiceHealthcheckModeHTTP
+					hcURI = defaultNLBServiceHealthcheckLocalURI
+				}
 			}
 		}
 
@@ -1141,13 +1171,9 @@ func buildLoadBalancerFromAnnotations(service *v1.Service) (*v3.LoadBalancer, er
 
 		svc := v3.LoadBalancerService{
 			Healthcheck: &v3.LoadBalancerServiceHealthcheck{
-				Mode: v3.LoadBalancerServiceHealthcheckMode(getAnnotation(
-					service,
-					annotationLoadBalancerServiceHealthCheckMode,
-					string(defaultNLBServiceHealthcheckMode),
-				)),
+				Mode:     hcMode,
 				Port:     int64(hcPort),
-				URI:      getAnnotation(service, annotationLoadBalancerServiceHealthCheckURI, ""),
+				URI:      hcURI,
 				Interval: int64(hcInterval.Seconds()), // TODO refacto here
 				Timeout:  int64(hcTimeout.Seconds()),  // TODO refacto here
 				Retries:  hcRetries,
@@ -1307,6 +1333,9 @@ func buildIPv6LoadBalancerFromAnnotations(service *v1.Service) (*v3.LoadBalancer
 	for i, servicePort := range service.Spec.Ports {
 		lb.Services[i].TargetPort = targetPorts[servicePort.Port]
 		lb.Services[i].Healthcheck.Port = lb.Services[i].TargetPort
+		// The target port is served by the application, not by kube-proxy: the HTTP default of
+		// externalTrafficPolicy=Local doesn't apply.
+		lb.Services[i].Healthcheck.Mode, lb.Services[i].Healthcheck.URI = healthCheckModeFromAnnotations(service)
 		if hcPort != 0 {
 			lb.Services[i].Healthcheck.Port = hcPort
 		}
