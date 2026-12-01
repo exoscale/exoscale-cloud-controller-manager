@@ -171,7 +171,10 @@ Supported values: `round-robin` (default), `source-hash`.
 
 The Exoscale NLB service health checking mode.
 
-Supported values: `tcp` (default), `http`.
+Supported values: `tcp`, `http`.
+
+Default is `tcp`, or `http` on `/healthz` when `spec.ExternalTrafficPolicy` is set to `Local`
+and none of the health check mode, port and URI annotations is set.
 
 #### `service.beta.kubernetes.io/exoscale-loadbalancer-service-healthcheck-port`
 
@@ -263,26 +266,24 @@ Exoscale CCM will configure managed NLB services to use the *Service*
 `spec.externalTrafficPolicy=Cluster` (the default), the CCM uses
 `spec.ports[].nodePort`.
 
-With `externalTrafficPolicy: Local`, also switch the health check to `http`
-mode, so that the traffic is forwarded only to *Nodes* running the target
-*Pods*:
+With `externalTrafficPolicy: Local`, the CCM also defaults to an `http` health
+check on `/healthz`, so that the traffic is forwarded only to *Nodes* running the
+target *Pods*: on the other *Nodes*, the `healthCheckNodePort` answers with an
+HTTP 503 but still accepts TCP connections, so a `tcp` health check would
+consider them healthy and the traffic they receive would be dropped. These
+*Nodes* are reported as failing in the NLB service health check status.
+
+This default doesn't apply if the health check mode, URI or port is set by
+annotation. To keep a `tcp` health check, set:
 
 ```yaml
 metadata:
   annotations:
-    service.beta.kubernetes.io/exoscale-loadbalancer-service-healthcheck-mode: "http"
-    service.beta.kubernetes.io/exoscale-loadbalancer-service-healthcheck-uri: "/healthz"
-spec:
-  externalTrafficPolicy: Local
+    service.beta.kubernetes.io/exoscale-loadbalancer-service-healthcheck-mode: "tcp"
 ```
 
-On *Nodes* without a target *Pod*, the `healthCheckNodePort` answers with an
-HTTP 503 but still accepts TCP connections: with the default `tcp` mode, these
-*Nodes* are considered healthy and the traffic they receive is dropped.
-
-> Note: for a `dualstack` *Service*, the health check mode and URI also apply to
-> the IPv6 NLB services, so the URI must return a 2xx status on their health
-> check port too (see `exoscale-loadbalancer-ipv6-healthcheck-port`).
+> Note: for a `dualstack` *Service*, this default doesn't apply to the IPv6 NLB
+> services, which are health checked on their target port.
 
 
 ### Configuring a UDP service
@@ -360,8 +361,8 @@ spec:
   Kubernetes may delete the respective second port.  
   Use `kubectl apply --server-side` to avoid or fix this issue.
 * If `externalTrafficPolicy: Local` is used, the CCM will automatically assign
-  `spec.healthCheckNodePort` (which in `http` mode checks whether a given node is online and holds an endpoint
-  for the service), so the explicit annotation for the health check port and the sidecar is unnecessary.  
+  `spec.healthCheckNodePort` (which checks whether a given node is online and holds an endpoint for the service),
+  so the explicit annotation for the health check port and the sidecar is unnecessary.  
   For externalTrafficPolicy: Cluster, ensure the annotation
   `service.beta.kubernetes.io/exoscale-loadbalancer-service-healthcheck-port` matches the TCP `nodePort`.
 

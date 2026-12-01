@@ -1100,6 +1100,70 @@ func Test_buildLoadBalancerFromAnnotations(t *testing.T) {
 	require.Equal(t, expected, actual)
 }
 
+func Test_buildLoadBalancerFromAnnotations_healthcheckMode(t *testing.T) {
+	const (
+		nodePort            = 32058
+		healthCheckNodePort = 32037
+	)
+
+	var (
+		modeHTTP = v3.LoadBalancerServiceHealthcheckModeHTTP
+		modeTCP  = v3.LoadBalancerServiceHealthcheckModeTCP
+	)
+
+	tests := []struct {
+		name                string
+		policy              v1.ServiceExternalTrafficPolicyType
+		healthCheckNodePort int32
+		protocol            v1.Protocol
+		annotations         map[string]string
+		wantMode            v3.LoadBalancerServiceHealthcheckMode
+		wantPort            int64
+		wantURI             string
+	}{
+		{"local", v1.ServiceExternalTrafficPolicyTypeLocal, healthCheckNodePort, v1.ProtocolTCP,
+			nil, modeHTTP, healthCheckNodePort, "/healthz"},
+		{"local UDP", v1.ServiceExternalTrafficPolicyTypeLocal, healthCheckNodePort, v1.ProtocolUDP,
+			nil, modeHTTP, healthCheckNodePort, "/healthz"},
+		{"local without healthCheckNodePort", v1.ServiceExternalTrafficPolicyTypeLocal, 0, v1.ProtocolTCP,
+			nil, modeTCP, nodePort, ""},
+		{"local opt-out", v1.ServiceExternalTrafficPolicyTypeLocal, healthCheckNodePort, v1.ProtocolTCP,
+			map[string]string{annotationLoadBalancerServiceHealthCheckMode: "tcp"},
+			modeTCP, healthCheckNodePort, ""},
+		{"local with mode and URI", v1.ServiceExternalTrafficPolicyTypeLocal, healthCheckNodePort, v1.ProtocolTCP,
+			map[string]string{
+				annotationLoadBalancerServiceHealthCheckMode: "http",
+				annotationLoadBalancerServiceHealthCheckURI:  "/ready",
+			}, modeHTTP, healthCheckNodePort, "/ready"},
+		{"local with URI only", v1.ServiceExternalTrafficPolicyTypeLocal, healthCheckNodePort, v1.ProtocolTCP,
+			map[string]string{annotationLoadBalancerServiceHealthCheckURI: "/ready"},
+			modeTCP, healthCheckNodePort, "/ready"},
+		{"local with custom port", v1.ServiceExternalTrafficPolicyTypeLocal, healthCheckNodePort, v1.ProtocolTCP,
+			map[string]string{annotationLoadBalancerServiceHealthCheckPort: "32123"},
+			modeTCP, 32123, ""},
+		{"cluster", v1.ServiceExternalTrafficPolicyTypeCluster, 0, v1.ProtocolTCP,
+			nil, modeTCP, nodePort, ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			lb, err := buildLoadBalancerFromAnnotations(&v1.Service{
+				ObjectMeta: metav1.ObjectMeta{Annotations: tt.annotations},
+				Spec: v1.ServiceSpec{
+					ExternalTrafficPolicy: tt.policy,
+					HealthCheckNodePort:   tt.healthCheckNodePort,
+					Ports:                 []v1.ServicePort{{Protocol: tt.protocol, Port: 80, NodePort: nodePort}},
+				},
+			})
+			require.NoError(t, err)
+			require.Len(t, lb.Services, 1)
+			require.Equal(t, tt.wantMode, lb.Services[0].Healthcheck.Mode)
+			require.Equal(t, tt.wantPort, lb.Services[0].Healthcheck.Port)
+			require.Equal(t, tt.wantURI, lb.Services[0].Healthcheck.URI)
+		})
+	}
+}
+
 func Test_isLoadBalancerUpdated(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -1151,6 +1215,16 @@ func Test_isLoadBalancerServiceUpdated(t *testing.T) {
 			"description updated",
 			v3.LoadBalancerService{Name: testNLBServiceName},
 			v3.LoadBalancerService{Name: testNLBServiceName, Description: testNLBServiceDescription},
+			require.True,
+		},
+		{
+			"healthcheck mode updated",
+			v3.LoadBalancerService{Healthcheck: &v3.LoadBalancerServiceHealthcheck{
+				Mode: v3.LoadBalancerServiceHealthcheckModeTCP, Port: 32037,
+			}},
+			v3.LoadBalancerService{Healthcheck: &v3.LoadBalancerServiceHealthcheck{
+				Mode: v3.LoadBalancerServiceHealthcheckModeHTTP, Port: 32037, URI: "/healthz",
+			}},
 			require.True,
 		},
 	}
