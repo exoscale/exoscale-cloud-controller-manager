@@ -45,7 +45,7 @@ spec:
               secretKeyRef:
                 key: api-secret
                 name: exoscale-credentials
-        # # If deploying on private instance, container needs to access /dev/disk/by-label/cidata to read instance metadata
+        # # If deploying on private instance, uncomment lines bellow to allow container to read instance metadata from /dev/disk/by-label/cidata.
         # securityContext:
         #   privileged: true
         # volumeMounts:
