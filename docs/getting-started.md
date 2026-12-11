@@ -201,6 +201,22 @@ kubectl get pods \
     --selector app=exoscale-cloud-controller-manager
 ```
 
+#### CCM on private instances
+
+CCM by default reads instance metadata from metadata server running in each zone.
+When deploying CCM on a Exoscale private instance, CCM will not be able to reach this metadata server.
+For this use case, instance metadata is made available locally at `/dev/disk/by-label/cidata` and CCM fill fallback to it.
+In order for this to work, we must give CCM container privileged access:
+
+```yaml
+...
+securityContext:
+  privileged: true
+volumeMounts:
+  - name: device-dir
+    mountPath: /dev
+...
+```
 
 ### Usage
 
