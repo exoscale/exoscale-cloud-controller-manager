@@ -217,7 +217,7 @@ spec:
       - name: exoscale-cloud-controller-manager
         env:
           - name: EXOSCALE_API_ZONE
-            value: "ch-gva-2" # adjust to CCM zone
+            value: "ch-gva-2" # adjust to the CCM zone
 ...
 ```
 
