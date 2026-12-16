@@ -210,11 +210,20 @@ In order for this to work, we must give CCM container privileged access:
 
 ```yaml
 ...
-securityContext:
-  privileged: true
-volumeMounts:
-  - name: device-dir
-    mountPath: /dev
+spec:
+  template:
+    spec:
+      containers:
+      - name: exoscale-cloud-controller-manager
+        securityContext:
+          privileged: true
+        volumeMounts:
+          - name: device-dir
+            mountPath: /dev
+      volumes:
+        - name: device-dir
+          hostPath:
+            path: /dev
 ...
 ```
 
