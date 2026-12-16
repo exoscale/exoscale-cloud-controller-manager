@@ -45,13 +45,7 @@ spec:
               secretKeyRef:
                 key: api-secret
                 name: exoscale-credentials
-      # If deploying on a private instance, uncomment the lines below to allow the container to read instance metadata from /dev/disk/by-label/cidata.
-      #   securityContext:
-      #     privileged: true
-      #   volumeMounts:
-      #     - name: device-dir
-      #       mountPath: /dev
-      # volumes:
-      #   - name: device-dir
-      #     hostPath:
-      #       path: /dev
+          # If deploying on a private instance, zone cannot be read from the metadata server.
+          # We can instead specify the zone using environment variable (for alternative approach check the docs/getting-started.md):
+          # - name: EXOSCALE_API_ZONE
+          #   value: "ch-gva-2" # adjust to the CCM zone
