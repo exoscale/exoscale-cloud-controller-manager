@@ -203,10 +203,10 @@ kubectl get pods \
 
 #### CCM on private instances
 
-When deployed on a private instance, CCM cannot reach metadata server in the zone to read the instance metadata.
-There are two other ways we can make instance metadata available to CCM:
+When deployed on a private instance, CCM can't reach the metadata server, so it can't read the zone it runs in.
+There are two ways around it:
 
-1. Specify `EXOSCALE_API_ZONE` environment variable:
+1. Set the zone with the `EXOSCALE_API_ZONE` environment variable (no privileged container needed):
 
 ```yaml
 ...
