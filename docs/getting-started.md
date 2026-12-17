@@ -221,7 +221,7 @@ spec:
 ...
 ```
 
-2. Give CCM read access to the local drive at `/dev/disk/by-label/cidata`, which is alternative source of the instance metadata.
+2. Give CCM read access to the local drive at `/dev/disk/by-label/cidata`, an alternative source of the instance metadata:
 
 ```yaml
 ...
