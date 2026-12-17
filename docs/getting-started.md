@@ -201,6 +201,46 @@ kubectl get pods \
     --selector app=exoscale-cloud-controller-manager
 ```
 
+#### CCM on private instances
+
+When deployed on a private instance, CCM can't reach the metadata server, so it can't read the zone it runs in.
+There are two ways around it:
+
+1. Set the zone with the `EXOSCALE_API_ZONE` environment variable (no privileged container needed):
+
+```yaml
+...
+spec:
+  template:
+    spec:
+      containers:
+      - name: exoscale-cloud-controller-manager
+        env:
+          - name: EXOSCALE_API_ZONE
+            value: "ch-gva-2" # adjust to the CCM zone
+...
+```
+
+2. Give CCM read access to the local drive at `/dev/disk/by-label/cidata`, an alternative source of the instance metadata:
+
+```yaml
+...
+spec:
+  template:
+    spec:
+      containers:
+      - name: exoscale-cloud-controller-manager
+        securityContext:
+          privileged: true
+        volumeMounts:
+          - name: device-dir
+            mountPath: /dev
+      volumes:
+        - name: device-dir
+          hostPath:
+            path: /dev
+...
+```
 
 ### Usage
 
