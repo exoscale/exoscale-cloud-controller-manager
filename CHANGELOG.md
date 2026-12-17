@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+* docs(loadbalancer): document the HTTP health check needed with `externalTrafficPolicy: Local`, and the minimal Security Group rules
+
 ## 0.34.4
 
 * feat(client): reload a rotated API credentials file with egoscale's reloadable credentials, which also picks up Kubernetes Secret updates
